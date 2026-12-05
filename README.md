@@ -24,7 +24,7 @@ Thresholds are starting points; tune on your own data.
 ## Install
 
 ```bash
-pip install git+https://github.com/satwik-bluesemi/sensor-pipeline-checks
+pip install git+https://github.com/satwik-bluesemi/sensor-pipeline-checks@v0.2.0
 ```
 
 For development:
@@ -33,6 +33,13 @@ For development:
 pip install -e ".[dev]"
 pytest --cov=pipecheck
 ```
+
+## Reproduce the numbers
+
+The validation numbers come from public PhysioNet data. The scripts in
+`validation/` fetch it, prepare it and rerun the checks. See
+[validation/README.md](validation/README.md) for the steps, seed, dataset
+credits and expected results.
 
 ## Polarity
 
@@ -80,6 +87,10 @@ icc = icc_2_1(readings)  # one row per subject
 print(icc, check_feature(icc))  # about 0.8, train
 print(readings_needed(icc))  # readings per subject for 0.75
 ```
+
+`ideal_gain(icc)` is the best RMSE cut a linear model can give from one
+reading, versus a constant guess. `retest_diff_sd(sd, icc)` is the SD of
+the difference between two readings of one person.
 
 ## Notes
 

@@ -1,6 +1,25 @@
 # Changelog
 
-## 0.1.0 - unreleased (initial)
+## 0.2.0
+
+### Added
+
+- `ideal_gain(icc)` and `retest_diff_sd(sd, icc)` in `pipecheck.repeat`, with
+  tests and a simulation check against `gain_vs_constant`.
+- Exact-clock tests: an exact 125 Hz clock at 1 ms reads `unproven`; the same
+  clock 20 ppm fast reads `pass`.
+- Validation scripts in `validation/` (not part of the package): `fetch_data.sh`
+  downloads BIDMC and BUT PPG from PhysioNet, `prepare_data.py` builds the
+  `.npz` inputs, and `run_checks.py` writes `results.json` and `results.md`
+  with a fixed seed. Clock case 1 now uses a clock 20 ppm fast, so it reads
+  as measurable rather than counted.
+
+### Fixed
+
+- `measured_timestamps` floored values just under an integer tick, so an
+  exact 125 Hz clock gave 7/8/9 ms deltas. It now gives identical deltas.
+
+## 0.1.0 - 2026-12-05 (initial)
 
 - Polarity check: rise/fall ratio over overlapping two-beat windows, with
   `check_polarity` returning `upright`, `flipped` or `flag`.
