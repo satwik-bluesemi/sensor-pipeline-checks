@@ -1,0 +1,98 @@
+# pipecheck
+
+pipecheck is a small Python library with three checks for quiet errors in
+sensor pipelines. Each check answers one question about data you already
+have: is the signal the right way up, does the clock run at the rate its
+label claims, and is a feature repeatable enough to train on? Each check
+returns a number and a plain verdict, and each has tests that prove it on
+synthetic signals with known answers.
+
+| Check | Rule | Verdict |
+|---|---|---|
+| Polarity | rise ÷ fall > 1.3 | upright |
+| Polarity | rise ÷ fall < 0.77 | flipped |
+| Polarity | otherwise | flag |
+| Clock | pooled Σ(nᵢ−1) ÷ Σspanᵢ over gap-split segments within 0.5% of spec | pass |
+| Clock | otherwise | use_measured |
+| Clock | every interval identical (counted) | unproven |
+| Repeat | ICC(2,1) ≥ 0.75 | train |
+| Repeat | ICC(2,1) < 0.5 | fix |
+| Repeat | otherwise | average |
+
+Thresholds are starting points; tune on your own data.
+
+## Install
+
+```bash
+pip install git+https://github.com/satwik-bluesemi/sensor-pipeline-checks
+```
+
+For development:
+
+```bash
+pip install -e ".[dev]"
+pytest --cov=pipecheck
+```
+
+## Polarity
+
+```python
+from pipecheck.polarity import check_polarity
+from pipecheck.synthetic import flip, synthetic_pulse
+
+fs = 100.0
+x = synthetic_pulse(fs=fs, bpm=75.0, seconds=30.0)  # stand-in for your PPG
+
+result = check_polarity(x, fs)
+print(result.ratio, result.verdict)  # about 1.58, upright
+flipped = check_polarity(flip(x), fs)
+print(flipped.ratio, flipped.verdict)  # about 0.63, flipped
+```
+
+## Clock
+
+```python
+from pipecheck.clock import check_clock
+from pipecheck.synthetic import measured_timestamps
+
+# Stand-in for your timestamps: a device labelled 100 Hz that runs at 96 Hz.
+ts = measured_timestamps(30 * 96, true_hz=96.0, resolution_s=0.001)
+result = check_clock(ts, nominal_hz=100.0)
+
+print(result.verdict)  # use_measured
+print(result.rate_hz)  # about 96.0
+print(result.duplicates, result.negatives, result.gaps)
+```
+
+## Repeat
+
+```python
+import numpy as np
+from pipecheck.repeat import check_feature, icc_2_1, readings_needed
+
+rng = np.random.default_rng(0)
+subject = rng.normal(size=100)  # stand-in for true values
+readings = np.column_stack(
+    [subject + rng.normal(0, 0.5, 100), subject + rng.normal(0, 0.5, 100)]
+)
+
+icc = icc_2_1(readings)  # one row per subject
+print(icc, check_feature(icc))  # about 0.8, train
+print(readings_needed(icc))  # readings per subject for 0.75
+```
+
+## Notes
+
+- Polarity uses a zero-phase 0.5 Hz to `high_hz` (default 8 Hz) band-pass
+  and measures slopes in windows two beats long, starting every beat. The
+  result does not depend on where the recording starts, and a flipped
+  signal gives exactly the reciprocal ratio. At 75 bpm a clean upright
+  pulse gives about 1.58 and a clean flipped pulse about 0.63, so the
+  flipped pulse sits about 0.14 below the 0.77 line. Check it on your own
+  data.
+- Clock results depend on timestamp resolution. A counted clock (identical
+  intervals) cannot be checked for rate, so it returns `unproven`.
+- Repeatability uses ICC(2,1) with absolute agreement. Use `icc_ci` for a
+  bootstrap confidence interval.
+
+Author: Satwik Bheemavarapu. MIT licence, see LICENSE.
