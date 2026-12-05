@@ -182,7 +182,8 @@ def run_clock(recs, fs):
         [check_clock(ts, CLOCK_NOMINAL) for ts in base]
     )
 
-    # Case 1b: exact 125 Hz clock, 1 ms stamps (no true offset).
+    # Case 1b: exact 125 Hz clock, 1 ms stamps (no offset). Every interval is
+    # identical, so the expected verdict is "unproven", not "pass".
     exact = [measured_timestamps(len(x), CLOCK_NOMINAL, 0.001) for x in recs]
     out["case1b_exact125"] = clock_rate_block(
         [check_clock(ts, CLOCK_NOMINAL) for ts in exact]
@@ -451,7 +452,7 @@ def _polarity_md(a):
 
 CLOCK_LABELS = {
     "case1_label125_true20ppm": "1. label 125, true clock 20 ppm fast, 1 ms stamps",
-    "case1b_exact125": "1b. label 125, exact 125 Hz, 1 ms stamps",
+    "case1b_exact125": "1b. label 125, exact 125 Hz, 1 ms stamps (expect unproven)",
     "case2_assumed_130": "2. label 130, true ~125",
     "case3_counted_125": "3. counted at 125",
     "case4_drop2pct": "4. 2% packets dropped (label 125)",

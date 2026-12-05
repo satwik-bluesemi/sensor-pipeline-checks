@@ -30,8 +30,8 @@ Steps, run from the repo root:
 Python 3.10 or newer. The published runs used Python 3.12. Install the
 package first with `pip install -e ".[dev]"`.
 
-Seed: `20261205`, fixed in `run_checks.py`. Run time: not timed yet. Record
-it on your first run.
+Seed: `20261205`, fixed in `run_checks.py`. `run_checks.py` takes about 10 s
+once the `.npz` files exist.
 
 ## Datasets and licences
 
@@ -44,8 +44,8 @@ The raw data is not redistributed. `fetch_data.sh` downloads it from PhysioNet.
 
 ## Expected headline numbers
 
-Taken from `results_v3.md`. Check your run against these. If a number
-differs, look at `results.md` first.
+From the published run (seed 20261205). Check your run against these. If a
+number differs, look at `results.md` first.
 
 ### A. Polarity, BIDMC (53 records, 125 Hz)
 
@@ -69,7 +69,7 @@ after running.
 | Case | Expected verdict column | Rates |
 |---|---|---|
 | 1. label 125, true clock 20 ppm fast | pass | see results.md after running |
-| 1b. label 125, exact 125 Hz | pass | see results.md after running |
+| 1b. label 125, exact 125 Hz | unproven | see results.md after running |
 | 2. label 130, true ~125 | use_measured | see results.md after running |
 | 3. counted at 125 | unproven | see results.md after running |
 | 4. 2% packets dropped | pass | see results.md after running |
@@ -79,6 +79,8 @@ after running.
 
 3 flat recordings are dropped (115086, 115087, 115090). That leaves 790
 recordings from 36 subjects.
+
+Placement (ear or finger) is loaded but not split: with 26–35 people, splitting leaves too few per group.
 
 All kept recordings:
 

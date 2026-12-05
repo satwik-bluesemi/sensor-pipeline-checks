@@ -88,6 +88,10 @@ print(icc, check_feature(icc))  # about 0.8, train
 print(readings_needed(icc))  # readings per subject for 0.75
 ```
 
+`ideal_gain(icc)` is the best RMSE cut a linear model can give from one
+reading, versus a constant guess. `retest_diff_sd(sd, icc)` is the SD of
+the difference between two readings of one person.
+
 ## Notes
 
 - Polarity uses a zero-phase 0.5 Hz to `high_hz` (default 8 Hz) band-pass

@@ -114,3 +114,25 @@ def gain_vs_constant(y_true, y_pred, train_mean):
     if rmse_constant == 0.0:
         return float("nan")
     return float(1.0 - rmse_model / rmse_constant)
+
+
+def ideal_gain(icc):
+    """Return the RMSE reduction of a linear model vs a constant guess.
+
+    Models predict a person's true value from one reading. With reliability
+    ``icc`` the best linear model cuts RMSE by ``1 - sqrt(1 - icc)``, so 0 means
+    no gain and 1 means perfect prediction. Valid for 0 <= icc <= 1.
+    """
+    if not 0.0 <= icc <= 1.0:
+        raise ValueError(f"icc must be in [0, 1], got {icc}")
+    return 1.0 - math.sqrt(1.0 - icc)
+
+
+def retest_diff_sd(sd, icc):
+    """Return the SD of the difference between two readings of one person.
+
+    ``sd`` is the between-person SD of true values. Two strangers, with no
+    reliability, would differ by ``sqrt(2) * sd``; the retest SD is smaller
+    by the factor ``sqrt(1 - icc)``.
+    """
+    return math.sqrt(2.0) * sd * math.sqrt(1.0 - icc)

@@ -19,6 +19,23 @@ from pipecheck.synthetic import (
     measured_timestamps,
 )
 
+# A real clock is never exactly on its label. An exact clock stamped at 1 ms
+# repeats the same interval, so the rate is unmeasurable ("unproven").
+PPM_FAST_100HZ = 100.0 * (1 + 20e-6)
+
+
+def test_exact_125hz_clock_at_1ms_is_unproven():
+    ts = measured_timestamps(60000, 125.0, resolution_s=0.001)
+    assert np.unique(np.round(np.diff(ts), 9)).size == 1
+    assert check_clock(ts, nominal_hz=125.0).verdict == "unproven"
+
+
+def test_125hz_clock_20ppm_fast_at_1ms_passes():
+    ts = measured_timestamps(60000, 125.0 * (1 + 20e-6), resolution_s=0.001)
+    result = check_clock(ts, nominal_hz=125.0)
+    assert result.verdict == "pass"
+    assert abs(result.rate_hz / 125.0 - 1.0 - 20e-6) < 1e-4
+
 
 def test_96hz_measured_labelled_100hz_uses_measured_rate():
     ts = measured_timestamps(30 * 96, 96.0, resolution_s=0.001)
@@ -30,7 +47,7 @@ def test_96hz_measured_labelled_100hz_uses_measured_rate():
 
 def test_true_100hz_with_2pct_packets_dropped_passes():
     n = 30 * 100
-    ts = measured_timestamps(n, 100.0, resolution_s=0.001)
+    ts = measured_timestamps(n, PPM_FAST_100HZ, resolution_s=0.001)
     x = np.arange(n, dtype=float)
     ts2, _ = drop_packets(ts, x, fraction=0.02, packet_size=10, seed=11)
     result = check_clock(ts2, nominal_hz=100.0)
@@ -52,7 +69,7 @@ def test_gaussian_jitter_does_not_bias_rate_at_100hz(jitter_ms):
 
 def test_duplicates_are_dropped_and_still_pass():
     n = 30 * 100
-    ts = measured_timestamps(n, 100.0, resolution_s=0.001)
+    ts = measured_timestamps(n, PPM_FAST_100HZ, resolution_s=0.001)
     x = np.arange(n, dtype=float)
     ts2, _ = duplicate_samples(ts, x, fraction=0.05, seed=5)
     result = check_clock(ts2, nominal_hz=100.0)

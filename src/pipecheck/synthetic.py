@@ -64,7 +64,7 @@ def counted_timestamps(n, nominal_hz, t0=0.0):
 def measured_timestamps(n, true_hz, resolution_s=0.001, t0=0.0):
     """Return ``n`` timestamps at ``true_hz``, floored to ``resolution_s``."""
     true_times = t0 + np.arange(n, dtype=float) / true_hz
-    return np.floor(true_times / resolution_s) * resolution_s
+    return np.floor(np.round(true_times / resolution_s, 9)) * resolution_s
 
 
 def _packet_keep_mask(n, fraction, packet_size, rng):
