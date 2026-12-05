@@ -7,13 +7,13 @@ set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 RAW="$HERE/data/raw"
 BIDMC_URL="https://physionet.org/files/bidmc/1.0.0/bidmc_csv"
-BUTPPG_URL="https://physionet.org/protected/published-projects/butppg/2.0.0"
+BUTPPG_URL="https://physionet.org/files/butppg/2.0.0"
 
 mkdir -p "$RAW/bidmc" "$RAW/butppg"
 
 fetch() {
   # fetch URL DEST: one file, three tries, fails on HTTP errors.
-  curl -sSfL --retry 3 --max-time 300 -o "$2" "$1"
+  curl -sSfL --fail --retry 3 --max-time 300 -o "$2" "$1"
 }
 
 echo "BIDMC: 53 CSV files"
