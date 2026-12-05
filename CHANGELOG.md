@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0
+
+### Added
+
+- Validation scripts in `validation/` (not part of the package): `fetch_data.sh`
+  downloads BIDMC and BUT PPG from PhysioNet, `prepare_data.py` builds the
+  `.npz` inputs, and `run_checks.py` writes `results.json` and `results.md`
+  with a fixed seed. Clock case 1 now uses a clock 20 ppm fast, so it reads
+  as measurable rather than counted.
+
 ## 0.1.0 - unreleased (initial)
 
 - Polarity check: rise/fall ratio over overlapping two-beat windows, with
