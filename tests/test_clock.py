@@ -270,3 +270,31 @@ def test_late_sample_is_not_counted_as_lost():
     seg = clean_segments(ts)
     assert seg.filled == 0
     assert seg.fill_skip_reason == ""
+
+
+def _short_blocks_with_single_losses(n_blocks=200, block=17, gap=4, p=0.3, seed=21):
+    """Return (timestamps, n_dropped): 17-sample blocks split by 4-sample gaps.
+
+    Each block loses at most one interior sample, with probability ``p``. The
+    overall loss is about 2%, but many segments are short.
+    """
+    rng = np.random.default_rng(seed)
+    keep_index = []
+    dropped = 0
+    for b in range(n_blocks):
+        start = b * (block + gap)
+        drop = rng.integers(1, block - 1) if rng.random() < p else -1
+        for j in range(block):
+            if j == drop:
+                dropped += 1
+                continue
+            keep_index.append(start + j)
+    return np.asarray(keep_index, dtype=float) / 100.0, dropped
+
+
+def test_many_short_segments_with_2pct_single_loss_fill_every_segment():
+    ts, dropped = _short_blocks_with_single_losses()
+    seg = clean_segments(ts)
+    assert len(seg.segments) >= 150
+    assert seg.filled == dropped
+    assert seg.fill_skip_reason == ""

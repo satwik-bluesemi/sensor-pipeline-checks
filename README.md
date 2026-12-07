@@ -106,8 +106,8 @@ the difference between two readings of one person.
   intervals) cannot be checked for rate, so it returns `unproven`. Identical
   intervals that contradict the label return `use_measured`.
 - Clock fills single-sample loss only when the stamps are clean (jitter under
-  10% of the period) and losses are rare (under 5% of the deltas in a
-  segment). Jitter is the median absolute deviation of the short deltas,
+  10% of the period, checked per segment) and losses are rare (at most 5% of
+  all deltas in the record). Jitter is the median absolute deviation of the short deltas,
   divided by the median interval. A late sample (a long delta next to a short
   one) is not counted as a loss. Otherwise the rate reads low by about the
   loss share, and the result says so: `fill_skipped` is True and
