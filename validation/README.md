@@ -98,3 +98,5 @@ Rest only (Motion code 0):
 | polarity_ratio | 26 | 308 | 0.7092 | average |
 | norm_rise_time | 26 | 308 | 0.4078 | fix |
 | ac_dc | 35 | 629 | 0.2480 | fix |
+
+`validation/cover_pulse.py` reproduces the Part 1 cover values: heart rate 75 bpm, polarity ratio 1.76 upright and 0.57 flipped at 1000 Hz.
