@@ -1,6 +1,32 @@
 # Changelog
 
-## 0.2.0
+## 0.2.1 - 2026-12-07
+
+### Changed
+
+- Polarity: the default `down` is now `1 / up` (1/1.3, about 0.77), so a flipped
+  signal gives the exact mirror of an upright one. Ratios in (0.7692, 0.77) now
+  read `flag` instead of `flipped`. On the 3 Hz low-pass validation set, flipped
+  flags went from 15 to 16; all other validation counts are unchanged.
+- Clock: deltas between 1.5x and 3x the segment median that sit within 0.25 of
+  an integer multiple m count as `m - 1` lost samples, if the segment's jitter
+  is below 0.1 (clean stamps). Other deltas in that band stay in the segment
+  without fill. Deltas above 3x the median still split the segment.
+  `ClockResult` reports `filled`, `jitter` and `fill_skipped_high_jitter`; with
+  noisy stamps, single-sample loss is not corrected and reads low.
+- Clock: identical deltas that contradict the label now return `use_measured`
+  (were `unproven`). Identical deltas that agree with the label stay `unproven`.
+- `retest_diff_sd` docstring: `sd` is the total SD of one reading across people.
+
+### Added
+
+- Validation case 4b: 2% single-sample loss.
+
+### Fixed
+
+- Clock: 2% single-sample loss read about 2% low and returned `use_measured`.
+
+## 0.2.0 - 2026-12-06
 
 ### Added
 

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "sensor-pipecheck"
-version = "0.2.0"
+version = "0.2.1"
 description = "Quiet-error checks for sensor pipelines: polarity, clock, and repeatability."
 readme = "README.md"
 requires-python = ">=3.10"

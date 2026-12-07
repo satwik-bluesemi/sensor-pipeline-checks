@@ -54,7 +54,7 @@ number differs, look at `results.md` first.
 | default | original | 52 | 0 | 1 |
 | default | flipped | 0 | 52 | 1 |
 | LP 3 Hz order 4 | original | 37 | 0 | 16 |
-| LP 3 Hz order 4 | flipped | 0 | 38 | 15 |
+| LP 3 Hz order 4 | flipped | 0 | 37 | 16 |
 
 Stress 2 (60 s windows, HR > 100 bpm): 61 windows from 10 records. Original
 61 upright. Flipped 61 flipped.
@@ -62,18 +62,17 @@ Stress 2 (60 s windows, HR > 100 bpm): 61 windows from 10 records. Original
 ### B. Clock, BIDMC timestamps (53 records)
 
 Each case should put all 53 records in one verdict column. The rate
-numbers are not listed here. Case 1 now uses a clock 20 ppm fast, so
-its rates differ from `results_v3.md`. Read the rates in `results.md`
-after running.
+numbers are below, from the seed 20261205 run. Case 1 uses a clock 20 ppm fast.
 
 | Case | Expected verdict column | Rates |
 |---|---|---|
-| 1. label 125, true clock 20 ppm fast | pass | see results.md after running |
-| 1b. label 125, exact 125 Hz | unproven | see results.md after running |
-| 2. label 130, true ~125 | use_measured | see results.md after running |
-| 3. counted at 125 | unproven | see results.md after running |
-| 4. 2% packets dropped | pass | see results.md after running |
-| 5. 1% duplicates | pass | see results.md after running |
+| 1. label 125, true clock 20 ppm fast | pass | 125.0026 |
+| 1b. label 125, exact 125 Hz | unproven | 125.0000 |
+| 2. label 130, true ~125 | use_measured | 125.0026 |
+| 3. counted at 125 | unproven | 125.0000 |
+| 4. 2% packets dropped | pass | 125.0024 to 125.0027 |
+| 4b. 2% single samples dropped | pass | 125.0026 |
+| 5. 1% duplicates | pass | 125.0026 |
 
 ### C. Repeatability, BUT PPG
 

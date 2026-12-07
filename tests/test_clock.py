@@ -86,10 +86,10 @@ def test_negative_delta_is_split_and_counted():
     first = counted_timestamps(100, 100.0)
     second = counted_timestamps(100, 100.0, t0=0.2)
     ts = np.concatenate([first, second])
-    segments, duplicates, negatives, gaps = clean_segments(ts)
-    assert negatives == 1
-    assert duplicates == 0
-    assert len(segments) == 2
+    seg = clean_segments(ts)
+    assert seg.negatives == 1
+    assert seg.duplicates == 0
+    assert len(seg.segments) == 2
 
 
 def test_clean_segments_does_not_mutate_input():
@@ -118,3 +118,109 @@ def test_second_clock_rate_uses_counter_over_host_time():
     counter = np.array([0, 1000, 2000])
     host = np.array([0.0, 5.0, 10.0])
     assert second_clock_rate(counter, host) == 200.0
+
+
+# --- v0.2.1: single-sample loss fills, identical deltas vs the label ----------
+
+FS125_TRUE = 125.0 * (1 + 20e-6)
+
+
+def test_125hz_with_2pct_single_sample_loss_passes_and_fills():
+    n = 30 * 125
+    ts = measured_timestamps(n, FS125_TRUE, resolution_s=0.001)
+    x = np.arange(n, dtype=float)
+    ts2, _ = drop_packets(ts, x, fraction=0.02, packet_size=1, seed=3)
+    dropped = n - len(ts2)
+    result = check_clock(ts2, nominal_hz=125.0)
+    assert result.verdict == "pass"
+    assert abs(result.rate_hz / FS125_TRUE - 1.0) < 0.001
+    assert result.filled >= 0.95 * dropped
+
+
+def test_125hz_with_10_sample_packet_loss_still_passes():
+    n = 30 * 125
+    ts = measured_timestamps(n, FS125_TRUE, resolution_s=0.001)
+    x = np.arange(n, dtype=float)
+    ts2, _ = drop_packets(ts, x, fraction=0.02, packet_size=10, seed=4)
+    result = check_clock(ts2, nominal_hz=125.0)
+    assert result.verdict == "pass"
+    assert abs(result.rate_hz / FS125_TRUE - 1.0) < 0.001
+
+
+def test_125hz_with_half_ms_uniform_jitter_passes_within_0p1pct():
+    n = 30 * 125
+    ts = measured_timestamps(n, FS125_TRUE, resolution_s=0.001, jitter_s=0.0005, seed=9)
+    result = check_clock(ts, nominal_hz=125.0)
+    assert result.verdict == "pass"
+    assert abs(result.rate_hz / FS125_TRUE - 1.0) < 0.001
+
+
+def test_single_lost_sample_adds_one_filled_and_keeps_segment():
+    ts = np.delete(np.arange(100, dtype=float) / 100.0, 50)
+    seg = clean_segments(ts)
+    assert seg.filled == 1
+    assert seg.gaps == 0
+    assert len(seg.segments) == 1
+
+
+def test_gap_above_gap_factor_still_splits_and_fills_nothing():
+    ts = np.delete(np.arange(200, dtype=float) / 100.0, np.arange(100, 104))
+    seg = clean_segments(ts)
+    assert seg.gaps == 1
+    assert seg.filled == 0
+    assert len(seg.segments) == 2
+
+
+def test_identical_deltas_that_contradict_label_are_use_measured():
+    ts = np.arange(3000, dtype=float) * 0.008  # identical 8 ms = 125 Hz
+    result = check_clock(ts, nominal_hz=100.0)
+    assert result.verdict == "use_measured"
+    assert abs(result.rate_hz - 125.0) < 1e-6
+
+
+def test_identical_deltas_that_agree_with_label_stay_unproven():
+    ts = counted_timestamps(3000, 125.0)
+    assert check_clock(ts, nominal_hz=125.0).verdict == "unproven"
+
+
+# --- v0.2.1 (revised): jitter-gated fill -------------------------------------
+
+
+def test_96hz_with_2pct_single_loss_reads_96_not_100():
+    n = 30 * 96
+    ts = measured_timestamps(n, 96.0, resolution_s=0.001)
+    x = np.arange(n, dtype=float)
+    ts2, _ = drop_packets(ts, x, fraction=0.02, packet_size=1, seed=6)
+    result = check_clock(ts2, nominal_hz=100.0)
+    assert result.verdict == "use_measured"
+    assert abs(result.rate_hz - 96.0) <= 0.05
+
+
+def test_clean_stamps_report_zero_jitter_and_no_skip_flag():
+    ts = measured_timestamps(30 * 125, FS125_TRUE, resolution_s=0.001)
+    x = np.arange(len(ts), dtype=float)
+    ts2, _ = drop_packets(ts, x, fraction=0.02, packet_size=1, seed=3)
+    result = check_clock(ts2, nominal_hz=125.0)
+    assert result.jitter < 0.1
+    assert result.filled > 0
+    assert result.fill_skipped_high_jitter is False
+
+
+def test_noisy_stamps_skip_fill_and_flag_it():
+    n = 30 * 100
+    rng = np.random.default_rng(20)
+    ts = np.sort(np.arange(n) / 100.0 + rng.normal(0.0, 0.002, n))
+    x = np.arange(n, dtype=float)
+    ts2, _ = drop_packets(ts, x, fraction=0.02, packet_size=1, seed=8)
+    result = check_clock(ts2, nominal_hz=100.0)
+    assert result.jitter >= 0.1
+    assert result.fill_skipped_high_jitter is True
+    assert result.filled == 0
+
+
+def test_delta_not_near_integer_multiple_is_kept_without_fill():
+    ts = np.concatenate([np.arange(50) * 0.01, 0.49 + 0.025 + np.arange(49) * 0.01])
+    seg = clean_segments(ts)
+    assert seg.filled == 0
+    assert seg.gaps == 0
+    assert len(seg.segments) == 1

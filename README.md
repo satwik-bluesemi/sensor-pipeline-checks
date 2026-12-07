@@ -10,11 +10,12 @@ synthetic signals with known answers.
 | Check | Rule | Verdict |
 |---|---|---|
 | Polarity | rise ÷ fall > 1.3 | upright |
-| Polarity | rise ÷ fall < 0.77 | flipped |
+| Polarity | rise ÷ fall < 1/1.3 ≈ 0.77 | flipped |
 | Polarity | otherwise | flag |
-| Clock | pooled Σ(nᵢ−1) ÷ Σspanᵢ over gap-split segments within 0.5% of spec | pass |
+| Clock | pooled (Σ(nᵢ−1) + filled) ÷ Σspanᵢ over gap-split segments within 0.5% of spec | pass |
 | Clock | otherwise | use_measured |
-| Clock | every interval identical (counted) | unproven |
+| Clock | every interval identical and matches the label | unproven |
+| Clock | every interval identical and contradicts the label | use_measured |
 | Repeat | ICC(2,1) ≥ 0.75 | train |
 | Repeat | ICC(2,1) < 0.5 | fix |
 | Repeat | otherwise | average |
@@ -24,7 +25,7 @@ Thresholds are starting points; tune on your own data.
 ## Install
 
 ```bash
-pip install git+https://github.com/satwik-bluesemi/sensor-pipeline-checks@v0.2.0
+pip install git+https://github.com/satwik-bluesemi/sensor-pipeline-checks@v0.2.1
 ```
 
 For development:
@@ -99,10 +100,16 @@ the difference between two readings of one person.
   result does not depend on where the recording starts, and a flipped
   signal gives exactly the reciprocal ratio. At 75 bpm a clean upright
   pulse gives about 1.58 and a clean flipped pulse about 0.63, so the
-  flipped pulse sits about 0.14 below the 0.77 line. Check it on your own
+  flipped pulse sits about 0.14 below the 1/1.3 ≈ 0.77 line. Check it on your own
   data.
 - Clock results depend on timestamp resolution. A counted clock (identical
-  intervals) cannot be checked for rate, so it returns `unproven`.
+  intervals) cannot be checked for rate, so it returns `unproven`. Identical
+  intervals that contradict the label return `use_measured`.
+- Clock fills single-sample loss only when timestamps are clean: jitter below
+  0.1 of the interval, where jitter is the median absolute deviation of the
+  short deltas, divided by the median interval. With noisier timestamps,
+  single-sample loss is not corrected and the rate reads low by about the loss
+  fraction. `fill_skipped_high_jitter` is True when this happens.
 - Repeatability uses ICC(2,1) with absolute agreement. Use `icc_ci` for a
   bootstrap confidence interval.
 

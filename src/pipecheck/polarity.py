@@ -208,7 +208,13 @@ def _verdict(ratio, up, down):
     return "flag"
 
 
-def check_polarity(x, fs, up=1.3, down=0.77, high_hz=DEFAULT_HIGH_HZ):
-    """Return a :class:`PolarityResult` for the signal ``x`` sampled at ``fs``."""
+def check_polarity(x, fs, up=1.3, down=None, high_hz=DEFAULT_HIGH_HZ):
+    """Return a :class:`PolarityResult` for the signal ``x`` sampled at ``fs``.
+
+    ``down`` defaults to ``1 / up`` (1/1.3, about 0.77), so a flipped signal
+    gives exactly the mirror-image verdict of an upright one.
+    """
+    if down is None:
+        down = 1.0 / up
     ratio = polarity_ratio(x, fs, high_hz)
     return PolarityResult(ratio=ratio, verdict=_verdict(ratio, up, down))
