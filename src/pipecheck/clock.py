@@ -45,12 +45,12 @@ class Segmentation(NamedTuple):
 
 
 class _FillStats(NamedTuple):
-    """Fill evidence for one segment."""
+    """Fill evidence for one segment, before any gate is applied."""
 
     jitter: float
     candidates: int
+    n_deltas: int
     lost: int
-    too_many: bool
 
 
 @dataclass(frozen=True)
@@ -60,7 +60,7 @@ class ClockResult:
     When ``fill_skipped`` is True, lost samples were not filled and the rate
     reads low by about the share of lost samples. ``fill_skip_reason`` says why:
     ``"high_jitter"`` (jitter >= 0.1 of the interval) or
-    ``"too_many_candidates"`` (more than 5% of a segment's deltas looked lost).
+    ``"too_many_candidates"`` (more than 5% of all deltas in the record looked lost).
     """
 
     rate_hz: float
@@ -111,42 +111,43 @@ def _segment_fill(deltas):
 
     ``period`` is the segment median delta. Jitter is the median absolute
     deviation of the deltas below FILL_FACTOR x period, divided by the period.
-    If candidates are more than FILL_MAX_CANDIDATE_SHARE of the deltas, the
-    segment is too noisy to fill, so its candidates are skipped.
     """
     period = float(np.median(deltas))
     below = deltas[deltas < FILL_FACTOR * period]
     jitter = float(np.median(np.abs(below - np.median(below))) / period)
     candidate, multiple = _candidate_mask(deltas, period)
-    count = int(np.sum(candidate))
-    too_many = count > FILL_MAX_CANDIDATE_SHARE * deltas.size
     lost = int(np.sum(multiple[candidate] - 1))
-    return _FillStats(jitter, count, lost, too_many)
+    return _FillStats(jitter, int(np.sum(candidate)), deltas.size, lost)
 
 
 def _fill_summary(ts, segments):
-    """Combine per-segment fill evidence over segments of 2+ samples.
+    """Decide the fills for a record. Returns (median jitter, filled, reason).
 
-    Returns (median jitter, total candidates, lost from segments that may fill,
-    whether any segment was too busy to fill).
+    The jitter gate is per segment: a segment fills only if its own jitter is
+    below FILL_MAX_JITTER. The rarity guard is per record: if candidates are
+    more than FILL_MAX_CANDIDATE_SHARE of all deltas, no segment fills. Short
+    segments therefore do not trip the guard alone.
     """
     rows = [_segment_fill(np.diff(ts[s])) for s in segments if len(s) >= 2]
     if not rows:
-        return float("nan"), 0, 0, False
+        return float("nan"), 0, ""
     jitter = float(np.median([r.jitter for r in rows]))
     candidates = sum(r.candidates for r in rows)
-    lost = sum(r.lost for r in rows if not r.too_many)
-    too_many = any(r.too_many for r in rows)
-    return jitter, candidates, lost, too_many
-
-
-def _skip_reason(candidates, fill_ok, too_many):
-    """Return the reason fills were skipped, or "" if none were."""
+    n_deltas = sum(r.n_deltas for r in rows)
+    too_many = candidates > FILL_MAX_CANDIDATE_SHARE * n_deltas
+    blocked_by_jitter = any(
+        r.candidates > 0 and not r.jitter < FILL_MAX_JITTER for r in rows
+    )
+    filled = 0
+    if not too_many:
+        filled = sum(r.lost for r in rows if r.jitter < FILL_MAX_JITTER)
     if candidates == 0:
-        return ""
-    if not fill_ok:
-        return FILL_SKIP_HIGH_JITTER
-    return FILL_SKIP_TOO_MANY if too_many else ""
+        reason = ""
+    elif blocked_by_jitter:
+        reason = FILL_SKIP_HIGH_JITTER
+    else:
+        reason = FILL_SKIP_TOO_MANY if too_many else ""
+    return jitter, filled, reason
 
 
 def clean_segments(ts):
@@ -159,14 +160,16 @@ def clean_segments(ts):
     counts as m - 1 lost samples. Such a delta is not counted if a neighbour
     is short (see :func:`_candidate_mask`).
 
-    Filling is gated twice:
+    Filling is gated in two places:
 
-    - Global: only when jitter is below FILL_MAX_JITTER (clean stamps).
-    - Per segment: a segment whose candidates exceed FILL_MAX_CANDIDATE_SHARE
-      of its deltas is not filled. Losses are assumed to be rare.
+    - Per segment: a segment fills only when its own jitter is below
+      FILL_MAX_JITTER (clean stamps).
+    - Per record: if candidates are more than FILL_MAX_CANDIDATE_SHARE of all
+      deltas, no segment fills. Losses are assumed to be rare.
 
-    ``fill_skip_reason`` is "high_jitter" if the global gate blocked a candidate,
-    else "too_many_candidates" if a segment was too busy, else "".
+    ``fill_skip_reason`` is "high_jitter" if a segment with candidates was
+    blocked by its jitter, else "too_many_candidates" if the record share was
+    too high, else "".
     """
     ts = np.asarray(ts, dtype=float)
     if ts.size == 0:
@@ -179,17 +182,8 @@ def clean_segments(ts):
     gaps = int(np.sum(deltas > threshold))
     breaks = np.flatnonzero((deltas < 0) | (deltas > threshold)) + 1
     segments = np.split(idx, breaks)
-    jitter, candidates, lost, too_many = _fill_summary(ts, segments)
-    fill_ok = bool(np.isfinite(jitter) and jitter < FILL_MAX_JITTER)
-    return Segmentation(
-        segments,
-        duplicates,
-        negatives,
-        gaps,
-        lost if fill_ok else 0,
-        jitter,
-        _skip_reason(candidates, fill_ok, too_many),
-    )
+    jitter, filled, reason = _fill_summary(ts, segments)
+    return Segmentation(segments, duplicates, negatives, gaps, filled, jitter, reason)
 
 
 def pooled_rate(ts):

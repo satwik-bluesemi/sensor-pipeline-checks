@@ -11,8 +11,8 @@
 - Clock: a delta between 1.5x and 3x the segment median that sits within 0.25
   of an integer multiple m counts as `m - 1` lost samples. Such a delta is not
   counted if a neighbour is shorter than 0.75x the median (a late sample, not a
-  loss), and fills run only when jitter is below 0.1 and at most 5% of a
-  segment's deltas are candidates. Other deltas in the 1.5x to 3x band stay in
+  loss). Fills run per segment only when that segment's jitter is below 0.1,
+  and only when at most 5% of all deltas in the record are candidates. Other deltas in the 1.5x to 3x band stay in
   the segment without fill. Deltas above 3x the median still split the segment.
   `ClockResult` reports `filled`, `jitter`, `fill_skipped` and
   `fill_skip_reason`. When fills are skipped, the rate reads low by about the
