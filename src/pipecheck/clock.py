@@ -17,18 +17,22 @@ GAP_FACTOR = 3.0
 FILL_FACTOR = 1.5
 FILL_NEAR_INTEGER = 0.25
 FILL_MAX_JITTER = 0.1
+FILL_NEIGHBOUR_SHORT = 0.75
+FILL_MAX_CANDIDATE_SHARE = 0.05
+FILL_SKIP_HIGH_JITTER = "high_jitter"
+FILL_SKIP_TOO_MANY = "too_many_candidates"
 IDENTICAL_REL_TOL = 1e-9
 
 
 class Segmentation(NamedTuple):
     """Cleaned index segments plus what was removed, split or filled.
 
-    Filling is gated on timestamp jitter (see :func:`clean_segments`).
-
     - ``filled``: lost samples inferred inside kept segments (0 if gated off).
     - ``jitter``: median over segments of the jitter, as a fraction of the
       segment's median interval (NaN if no segment has two samples).
-    - ``fill_skipped``: True when jitter blocked a fill that candidates asked for.
+    - ``fill_skip_reason``: "" when no fill was skipped, else
+      ``FILL_SKIP_HIGH_JITTER`` or ``FILL_SKIP_TOO_MANY`` (see
+      :func:`clean_segments`).
     """
 
     segments: list
@@ -37,16 +41,26 @@ class Segmentation(NamedTuple):
     gaps: int
     filled: int
     jitter: float
-    fill_skipped: bool
+    fill_skip_reason: str
+
+
+class _FillStats(NamedTuple):
+    """Fill evidence for one segment."""
+
+    jitter: float
+    candidates: int
+    lost: int
+    too_many: bool
 
 
 @dataclass(frozen=True)
 class ClockResult:
     """Outcome of :func:`check_clock`.
 
-    ``fill_skipped_high_jitter`` is True when jitter (``jitter`` >= 0.1 of the
-    interval) blocked filling lost samples. Then the rate is not corrected for
-    single-sample loss and reads low by about the loss fraction.
+    When ``fill_skipped`` is True, lost samples were not filled and the rate
+    reads low by about the share of lost samples. ``fill_skip_reason`` says why:
+    ``"high_jitter"`` (jitter >= 0.1 of the interval) or
+    ``"too_many_candidates"`` (more than 5% of a segment's deltas looked lost).
     """
 
     rate_hz: float
@@ -57,7 +71,8 @@ class ClockResult:
     gaps: int
     filled: int
     jitter: float
-    fill_skipped_high_jitter: bool
+    fill_skipped: bool
+    fill_skip_reason: str
 
 
 def _drop_duplicates(ts):
@@ -74,50 +89,88 @@ def _median_interval(positive_deltas):
     return float(np.median(positive_deltas))
 
 
-def _segment_fill(deltas):
-    """Return (jitter, n_candidates, lost) for one segment's positive deltas.
+def _candidate_mask(deltas, period):
+    """Return (mask, multiple) for deltas that look like lost samples.
 
-    ``P`` is the segment median delta. Jitter is the median absolute deviation
-    of the deltas below FILL_FACTOR x P, divided by P. A candidate is a delta at
-    least FILL_FACTOR x P whose ratio to P is within FILL_NEAR_INTEGER of an
-    integer m; it implies m - 1 lost samples.
+    A candidate is at least FILL_FACTOR x period, within FILL_NEAR_INTEGER of an
+    integer multiple m, and not next to a short delta (below
+    FILL_NEIGHBOUR_SHORT x period). A late sample makes a long delta followed by
+    a short one, so it is not a candidate. A real loss has normal neighbours.
+    """
+    ratio = deltas / period
+    multiple = np.round(ratio)
+    near = (ratio >= FILL_FACTOR) & (np.abs(ratio - multiple) < FILL_NEAR_INTEGER)
+    short = deltas < FILL_NEIGHBOUR_SHORT * period
+    before = np.concatenate(([False], short[:-1]))
+    after = np.concatenate((short[1:], [False]))
+    return near & ~(before | after), multiple
+
+
+def _segment_fill(deltas):
+    """Return the :class:`_FillStats` for one segment's positive deltas.
+
+    ``period`` is the segment median delta. Jitter is the median absolute
+    deviation of the deltas below FILL_FACTOR x period, divided by the period.
+    If candidates are more than FILL_MAX_CANDIDATE_SHARE of the deltas, the
+    segment is too noisy to fill, so its candidates are skipped.
     """
     period = float(np.median(deltas))
     below = deltas[deltas < FILL_FACTOR * period]
     jitter = float(np.median(np.abs(below - np.median(below))) / period)
-    ratio = deltas / period
-    multiple = np.round(ratio)
-    near = (ratio >= FILL_FACTOR) & (np.abs(ratio - multiple) < FILL_NEAR_INTEGER)
-    return jitter, int(np.sum(near)), int(np.sum(multiple[near] - 1))
+    candidate, multiple = _candidate_mask(deltas, period)
+    count = int(np.sum(candidate))
+    too_many = count > FILL_MAX_CANDIDATE_SHARE * deltas.size
+    lost = int(np.sum(multiple[candidate] - 1))
+    return _FillStats(jitter, count, lost, too_many)
 
 
 def _fill_summary(ts, segments):
-    """Return (median jitter, candidates, lost) summed over segments of 2+ samples."""
-    jitters, candidates, lost = [], 0, 0
-    for s in segments:
-        if len(s) < 2:
-            continue
-        j, n_cand, n_lost = _segment_fill(np.diff(ts[s]))
-        jitters.append(j)
-        candidates += n_cand
-        lost += n_lost
-    jitter = float(np.median(jitters)) if jitters else float("nan")
-    return jitter, candidates, lost
+    """Combine per-segment fill evidence over segments of 2+ samples.
+
+    Returns (median jitter, total candidates, lost from segments that may fill,
+    whether any segment was too busy to fill).
+    """
+    rows = [_segment_fill(np.diff(ts[s])) for s in segments if len(s) >= 2]
+    if not rows:
+        return float("nan"), 0, 0, False
+    jitter = float(np.median([r.jitter for r in rows]))
+    candidates = sum(r.candidates for r in rows)
+    lost = sum(r.lost for r in rows if not r.too_many)
+    too_many = any(r.too_many for r in rows)
+    return jitter, candidates, lost, too_many
+
+
+def _skip_reason(candidates, fill_ok, too_many):
+    """Return the reason fills were skipped, or "" if none were."""
+    if candidates == 0:
+        return ""
+    if not fill_ok:
+        return FILL_SKIP_HIGH_JITTER
+    return FILL_SKIP_TOO_MANY if too_many else ""
 
 
 def clean_segments(ts):
     """Split timestamps into clean index segments.
 
     Duplicates are dropped. Negative deltas split the record, and deltas above
-    GAP_FACTOR x the median interval split it too. Deltas between FILL_FACTOR and
-    GAP_FACTOR x the median stay in the segment. If they sit near an integer
-    multiple of the segment median, they count as lost samples. Filling runs
-    only when jitter is below FILL_MAX_JITTER. Otherwise nothing is filled, and
-    ``fill_skipped`` is set when candidates were present.
+    GAP_FACTOR x the median interval split it too. Deltas between FILL_FACTOR
+    and GAP_FACTOR x the median stay in the segment. A delta at least
+    FILL_FACTOR x the segment median, within FILL_NEAR_INTEGER of an integer m,
+    counts as m - 1 lost samples. Such a delta is not counted if a neighbour
+    is short (see :func:`_candidate_mask`).
+
+    Filling is gated twice:
+
+    - Global: only when jitter is below FILL_MAX_JITTER (clean stamps).
+    - Per segment: a segment whose candidates exceed FILL_MAX_CANDIDATE_SHARE
+      of its deltas is not filled. Losses are assumed to be rare.
+
+    ``fill_skip_reason`` is "high_jitter" if the global gate blocked a candidate,
+    else "too_many_candidates" if a segment was too busy, else "".
     """
     ts = np.asarray(ts, dtype=float)
     if ts.size == 0:
-        return Segmentation([], 0, 0, 0, 0, float("nan"), False)
+        return Segmentation([], 0, 0, 0, 0, float("nan"), "")
     idx, duplicates = _drop_duplicates(ts)
     deltas = np.diff(ts[idx])
     median = _median_interval(deltas[deltas > 0])
@@ -126,7 +179,7 @@ def clean_segments(ts):
     gaps = int(np.sum(deltas > threshold))
     breaks = np.flatnonzero((deltas < 0) | (deltas > threshold)) + 1
     segments = np.split(idx, breaks)
-    jitter, candidates, lost = _fill_summary(ts, segments)
+    jitter, candidates, lost, too_many = _fill_summary(ts, segments)
     fill_ok = bool(np.isfinite(jitter) and jitter < FILL_MAX_JITTER)
     return Segmentation(
         segments,
@@ -135,7 +188,7 @@ def clean_segments(ts):
         gaps,
         lost if fill_ok else 0,
         jitter,
-        bool(candidates > 0 and not fill_ok),
+        _skip_reason(candidates, fill_ok, too_many),
     )
 
 
@@ -199,7 +252,8 @@ def check_clock(ts, nominal_hz, tol=0.005):
         gaps=seg.gaps,
         filled=seg.filled,
         jitter=seg.jitter,
-        fill_skipped_high_jitter=seg.fill_skipped,
+        fill_skipped=bool(seg.fill_skip_reason),
+        fill_skip_reason=seg.fill_skip_reason,
     )
 
 

@@ -63,6 +63,8 @@ Stress 2 (60 s windows, HR > 100 bpm): 61 windows from 10 records. Original
 
 Each case should put all 53 records in one verdict column. The rate
 numbers are below, from the seed 20261205 run. Case 1 uses a clock 20 ppm fast.
+Case 4b: 3 records have a segment of 17 to 117 samples with more than 5% candidates,
+so the rarity guard skips fill there (filled 61175, skipped 3 records).
 
 | Case | Expected verdict column | Rates |
 |---|---|---|
@@ -71,7 +73,7 @@ numbers are below, from the seed 20261205 run. Case 1 uses a clock 20 ppm fast.
 | 2. label 130, true ~125 | use_measured | 125.0026 |
 | 3. counted at 125 | unproven | 125.0000 |
 | 4. 2% packets dropped | pass | 125.0024 to 125.0027 |
-| 4b. 2% single samples dropped | pass | 125.0026 |
+| 4b. 2% single samples dropped | pass | 124.9838 to 125.0026 (3 records skip fill, see note) |
 | 5. 1% duplicates | pass | 125.0026 |
 
 ### C. Repeatability, BUT PPG
