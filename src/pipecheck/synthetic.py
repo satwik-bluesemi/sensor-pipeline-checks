@@ -61,9 +61,18 @@ def counted_timestamps(n, nominal_hz, t0=0.0):
     return t0 + np.arange(n, dtype=float) / nominal_hz
 
 
-def measured_timestamps(n, true_hz, resolution_s=0.001, t0=0.0):
-    """Return ``n`` timestamps at ``true_hz``, floored to ``resolution_s``."""
+def measured_timestamps(
+    n, true_hz, resolution_s=0.001, t0=0.0, jitter_s=0.0, seed=None
+):
+    """Return ``n`` timestamps at ``true_hz``, floored to ``resolution_s``.
+
+    With ``jitter_s`` > 0, each true time first gets uniform noise in
+    ``[-jitter_s, +jitter_s]`` (drawn with ``seed``), then the floor is applied.
+    """
     true_times = t0 + np.arange(n, dtype=float) / true_hz
+    if jitter_s > 0.0:
+        rng = np.random.default_rng(seed)
+        true_times = true_times + rng.uniform(-jitter_s, jitter_s, n)
     return np.floor(np.round(true_times / resolution_s, 9)) * resolution_s
 
 

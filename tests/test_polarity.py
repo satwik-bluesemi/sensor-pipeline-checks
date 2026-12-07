@@ -5,6 +5,7 @@ import time
 import numpy as np
 import pytest
 
+from pipecheck import polarity as polarity_module
 from pipecheck.polarity import (
     DEFAULT_HIGH_HZ,
     PolarityResult,
@@ -165,3 +166,21 @@ def test_inputs_are_not_mutated():
 def test_flat_signal_yields_flag_not_crash():
     result = check_polarity(np.zeros(3000), FS)
     assert result.verdict == "flag"
+
+
+@pytest.mark.parametrize(
+    ("ratio", "verdict"),
+    [(1.3001, "upright"), (1.3, "flag"), (0.7695, "flag"), (0.7691, "flipped")],
+)
+def test_default_thresholds_are_one_over_1p3(monkeypatch, ratio, verdict):
+    monkeypatch.setattr(polarity_module, "polarity_ratio", lambda *a, **k: ratio)
+    assert check_polarity(None, FS).verdict == verdict
+
+
+@pytest.mark.parametrize("ratio", [1.31, 1.5, 2.0, 3.0])
+def test_default_flip_symmetry_is_exact(monkeypatch, ratio):
+    monkeypatch.setattr(polarity_module, "polarity_ratio", lambda *a, **k: ratio)
+    upright = check_polarity(None, FS).verdict
+    monkeypatch.setattr(polarity_module, "polarity_ratio", lambda *a, **k: 1 / ratio)
+    flipped = check_polarity(None, FS).verdict
+    assert (upright, flipped) == ("upright", "flipped")

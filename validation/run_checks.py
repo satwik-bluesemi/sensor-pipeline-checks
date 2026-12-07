@@ -168,6 +168,25 @@ def clock_rate_block(results):
         "duplicates_detected_sum": int(sum(r.duplicates for r in results)),
         "gaps_detected_sum": int(sum(r.gaps for r in results)),
         "negatives_detected_sum": int(sum(r.negatives for r in results)),
+        "filled_sum": int(sum(r.filled for r in results)),
+        "fill_skipped_records": int(sum(r.fill_skipped_high_jitter for r in results)),
+        "jitter": rng_range([r.jitter for r in results]),
+    }
+
+
+def _drop_block(base, recs, packet_size):
+    """Clock verdicts after dropping PACKET_DROP of packets of ``packet_size``."""
+    results, realized = [], []
+    for i, x in enumerate(recs):
+        ts = base[i]
+        kept, _ = drop_packets(
+            ts, x, PACKET_DROP, packet_size=packet_size, seed=SEED + i
+        )
+        realized.append(1.0 - len(kept) / len(ts))
+        results.append(check_clock(kept, CLOCK_NOMINAL))
+    return {
+        **clock_rate_block(results),
+        "realized_drop_fraction": rng_range(realized),
     }
 
 
@@ -218,16 +237,10 @@ def run_clock(recs, fs):
     )
 
     # Case 4: 2% of 10-sample packets dropped, seeded per record.
-    res4, realized = [], []
-    for i, x in enumerate(recs):
-        ts = base[i]
-        ts4, _ = drop_packets(ts, x, PACKET_DROP, packet_size=10, seed=SEED + i)
-        realized.append(1.0 - len(ts4) / len(ts))
-        res4.append(check_clock(ts4, CLOCK_NOMINAL))
-    out["case4_drop2pct"] = {
-        **clock_rate_block(res4),
-        "realized_drop_fraction": rng_range(realized),
-    }
+    out["case4_drop2pct"] = _drop_block(base, recs, packet_size=10)
+
+    # Case 4b: 2% single samples dropped, seeded per record.
+    out["case4b_drop2pct_single"] = _drop_block(base, recs, packet_size=1)
 
     # Case 5: 1% duplicated samples, seeded per record.
     res5 = []
@@ -456,6 +469,7 @@ CLOCK_LABELS = {
     "case2_assumed_130": "2. label 130, true ~125",
     "case3_counted_125": "3. counted at 125",
     "case4_drop2pct": "4. 2% packets dropped (label 125)",
+    "case4b_drop2pct_single": "4b. 2% single samples dropped (label 125)",
     "case5_dup1pct": "5. 1% duplicates (label 125)",
 }
 
@@ -470,8 +484,12 @@ def _clock_md(b):
     for key, label in CLOCK_LABELS.items():
         blk = b[key]
         cc, rr = blk["counts"], blk["rate_hz"]
-        note = f"dups {blk['duplicates_detected_sum']}, gaps {blk['gaps_detected_sum']}"
-        if key == "case4_drop2pct":
+        note = (
+            f"dups {blk['duplicates_detected_sum']}, gaps {blk['gaps_detected_sum']}, "
+            f"filled {blk['filled_sum']}, skipped {blk['fill_skipped_records']}, "
+            f"jitter {fmt(blk['jitter']['min'], 4)}-{fmt(blk['jitter']['max'], 4)}"
+        )
+        if key in ("case4_drop2pct", "case4b_drop2pct_single"):
             rd = blk["realized_drop_fraction"]
             note += f"; realized drop {fmt(rd['min'])}-{fmt(rd['max'])}"
         lines.append(

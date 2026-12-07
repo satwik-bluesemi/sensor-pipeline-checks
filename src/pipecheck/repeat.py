@@ -131,8 +131,9 @@ def ideal_gain(icc):
 def retest_diff_sd(sd, icc):
     """Return the SD of the difference between two readings of one person.
 
-    ``sd`` is the between-person SD of true values. Two strangers, with no
-    reliability, would differ by ``sqrt(2) * sd``; the retest SD is smaller
+    ``sd`` is the total SD of one reading across people. The formula needs
+    the total SD, not the between-person SD of true values. Two strangers, with
+    no reliability, would differ by ``sqrt(2) * sd``; the retest SD is smaller
     by the factor ``sqrt(1 - icc)``.
     """
     return math.sqrt(2.0) * sd * math.sqrt(1.0 - icc)
