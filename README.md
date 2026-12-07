@@ -105,11 +105,13 @@ the difference between two readings of one person.
 - Clock results depend on timestamp resolution. A counted clock (identical
   intervals) cannot be checked for rate, so it returns `unproven`. Identical
   intervals that contradict the label return `use_measured`.
-- Clock fills single-sample loss only when timestamps are clean: jitter below
-  0.1 of the interval, where jitter is the median absolute deviation of the
-  short deltas, divided by the median interval. With noisier timestamps,
-  single-sample loss is not corrected and the rate reads low by about the loss
-  fraction. `fill_skipped_high_jitter` is True when this happens.
+- Clock fills single-sample loss only when the stamps are clean (jitter under
+  10% of the period) and losses are rare (under 5% of the deltas in a
+  segment). Jitter is the median absolute deviation of the short deltas,
+  divided by the median interval. A late sample (a long delta next to a short
+  one) is not counted as a loss. Otherwise the rate reads low by about the
+  loss share, and the result says so: `fill_skipped` is True and
+  `fill_skip_reason` is `high_jitter` or `too_many_candidates`.
 - Repeatability uses ICC(2,1) with absolute agreement. Use `icc_ci` for a
   bootstrap confidence interval.
 

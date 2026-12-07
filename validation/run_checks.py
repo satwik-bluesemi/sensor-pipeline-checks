@@ -169,7 +169,7 @@ def clock_rate_block(results):
         "gaps_detected_sum": int(sum(r.gaps for r in results)),
         "negatives_detected_sum": int(sum(r.negatives for r in results)),
         "filled_sum": int(sum(r.filled for r in results)),
-        "fill_skipped_records": int(sum(r.fill_skipped_high_jitter for r in results)),
+        "fill_skipped_records": int(sum(r.fill_skipped for r in results)),
         "jitter": rng_range([r.jitter for r in results]),
     }
 

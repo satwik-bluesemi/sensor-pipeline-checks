@@ -203,7 +203,7 @@ def test_clean_stamps_report_zero_jitter_and_no_skip_flag():
     result = check_clock(ts2, nominal_hz=125.0)
     assert result.jitter < 0.1
     assert result.filled > 0
-    assert result.fill_skipped_high_jitter is False
+    assert result.fill_skipped is False
 
 
 def test_noisy_stamps_skip_fill_and_flag_it():
@@ -214,7 +214,8 @@ def test_noisy_stamps_skip_fill_and_flag_it():
     ts2, _ = drop_packets(ts, x, fraction=0.02, packet_size=1, seed=8)
     result = check_clock(ts2, nominal_hz=100.0)
     assert result.jitter >= 0.1
-    assert result.fill_skipped_high_jitter is True
+    assert result.fill_skipped is True
+    assert result.fill_skip_reason == "high_jitter"
     assert result.filled == 0
 
 
@@ -224,3 +225,48 @@ def test_delta_not_near_integer_multiple_is_kept_without_fill():
     assert seg.filled == 0
     assert seg.gaps == 0
     assert len(seg.segments) == 1
+
+
+# --- v0.2.1 (review fixes): no fill for short-neighbour or rare-share cases --
+
+
+def test_800hz_clean_1ms_stamps_pass_near_800():
+    ts = measured_timestamps(30 * 800, 800.0, resolution_s=0.001)
+    result = check_clock(ts, nominal_hz=800.0)
+    assert result.verdict == "pass"
+    assert abs(result.rate_hz / 800.0 - 1.0) < 0.001
+
+
+def test_90hz_with_10ms_stamps_labelled_90_passes():
+    ts = measured_timestamps(30 * 90, 90.0, resolution_s=0.010)
+    result = check_clock(ts, nominal_hz=90.0)
+    assert result.verdict == "pass"
+    assert abs(result.rate_hz / 90.0 - 1.0) < 0.001
+
+
+def test_too_many_candidates_skip_fill_and_say_why():
+    ts = measured_timestamps(30 * 90, 90.0, resolution_s=0.010)
+    result = check_clock(ts, nominal_hz=90.0)
+    assert result.filled == 0
+    assert result.fill_skipped is True
+    assert result.fill_skip_reason == "too_many_candidates"
+
+
+def test_1pct_samples_9ms_late_at_100hz_passes_within_0p1pct():
+    n = 30 * 100
+    ts = measured_timestamps(n, PPM_FAST_100HZ, resolution_s=0.001)
+    rng = np.random.default_rng(12)
+    late = rng.choice(np.arange(1, n - 1), size=n // 100, replace=False)
+    ts = ts.copy()
+    ts[late] += 0.009
+    result = check_clock(ts, nominal_hz=100.0)
+    assert result.verdict == "pass"
+    assert abs(result.rate_hz / PPM_FAST_100HZ - 1.0) < 0.001
+
+
+def test_late_sample_is_not_counted_as_lost():
+    ts = np.arange(200, dtype=float) / 100.0
+    ts[100] += 0.009
+    seg = clean_segments(ts)
+    assert seg.filled == 0
+    assert seg.fill_skip_reason == ""
